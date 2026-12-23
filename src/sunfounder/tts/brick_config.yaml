@@ -1,0 +1,20 @@
+id: sunfounder:tts
+version: 0.1.0
+name: SunFounder TTS
+description: Text-to-speech for Arduino UNO Q with EdgeTTS and offline espeak playback through the board speaker.
+author: SunFounder
+author_handle: cavonlee
+brick_repo: https://github.com/sunfounder/sunfounder-tts-brick
+license: MIT
+
+category: audio
+min_app_cli: 0.15.0
+supported_boards: [unoq]
+required_devices: [speaker]
+variables:
+  - name: TTS_VOICE
+    description: Edge TTS voice short name such as en-US-AriaNeural or zh-CN-XiaoxiaoNeural
+    default_value: en-US-AriaNeural
+  - name: TTS_SPEAKER
+    description: Speaker selector; auto prefers USB then the carrier speaker, or use an index, usb:1, jack:1 or an ALSA device name
+    default_value: auto
