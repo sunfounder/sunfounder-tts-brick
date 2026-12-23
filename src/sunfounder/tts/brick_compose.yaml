@@ -1,0 +1,10 @@
+# Registry release: every image is pinned by digest and is built by
+# .github/workflows/build-image.yml. See container/Dockerfile.
+services:
+  sunfounder_tts:
+    image: ghcr.io/sunfounder/sunfounder-tts:0.1.0@sha256:84c4d2ed024e51570fd2237afa54c7c104f881ab04895fdce9757d4b7ab120b6
+    volumes:
+      - ${APP_HOME}/audio_output:/app/audio_output
+      - /run/arduino-router.sock:/run/arduino-router.sock
+    # Synthesis only. Playback runs in the App container through Speaker,
+    # so this sidecar needs no audio devices, PulseAudio socket or mixer access.
