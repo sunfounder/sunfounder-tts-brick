@@ -148,5 +148,60 @@ class TtsUnitTests(unittest.TestCase):
         self.assertIn("offline", str(caught.exception))
 
 
+
+    def test_unoq_playback_mixer_is_enabled_and_snapshot_restored(self):
+        from types import SimpleNamespace
+        initial = {
+            "RX_CODEC_DMA_RX_0 Audio Mixer MultiMedia2": "off",
+            "RX_MACRO RX0 MUX": "1",
+            "RX INT0_1 MIX1 INP0": "5",
+            "RX INT0 DEM MUX": "1",
+            "LO_RDAC Switch": "off",
+        }
+        state = dict(initial)
+        calls = []
+        class FakeMixer:
+            def run(self, args, **kwargs):
+                calls.append(args)
+                name = args[3].split("name=", 1)[1]
+                if args[2] == "cget":
+                    return SimpleNamespace(returncode=0, stdout=f"  : values={state[name]}\n", stderr="")
+                state[name] = args[4]
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+        path = make_wav(np.array([100, 200, 300], dtype=np.int16))
+        try:
+            fake = FakeMixer()
+            with patch("sunfounder.tts._playback._find_playback_card", return_value=0), patch("sunfounder.tts._playback.subprocess.run", fake.run):
+                playback = AudioPlayback()
+                playback.play_file(path, wait=True)
+            self.assertEqual(state, initial)
+            cset = [c for c in calls if c[2] == "cset"]
+            self.assertEqual(len(cset), 10)
+            self.assertIn("LO_RDAC Switch", [c[3].split("name=", 1)[1] for c in cset])
+        finally:
+            os.remove(path)
+
+    def test_playback_mixer_restores_when_speaker_fails(self):
+        from types import SimpleNamespace
+        initial = {"RX_CODEC_DMA_RX_0 Audio Mixer MultiMedia2": "off", "RX_MACRO RX0 MUX": "1", "RX INT0_1 MIX1 INP0": "5", "RX INT0 DEM MUX": "1", "LO_RDAC Switch": "off"}
+        state = dict(initial)
+        class FakeMixer:
+            def run(self, args, **kwargs):
+                name = args[3].split("name=", 1)[1]
+                if args[2] == "cget":
+                    return SimpleNamespace(returncode=0, stdout=f"  : values={state[name]}\n", stderr="")
+                state[name] = args[4]
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+        path = make_wav(np.zeros(64, dtype=np.int16))
+        FakeSpeaker.fail_play = RuntimeError("speaker writes failed")
+        try:
+            with patch("sunfounder.tts._playback._find_playback_card", return_value=0), patch("sunfounder.tts._playback.subprocess.run", FakeMixer().run):
+                with self.assertRaises(PlaybackError):
+                    AudioPlayback().play_file(path, wait=True)
+            self.assertEqual(state, initial)
+        finally:
+            os.remove(path)
+
+
 if __name__ == "__main__":
     unittest.main()

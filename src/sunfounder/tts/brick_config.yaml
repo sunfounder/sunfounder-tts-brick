@@ -1,5 +1,5 @@
 id: sunfounder:tts
-version: 0.1.0
+version: 0.1.1
 name: SunFounder TTS
 description: Text-to-speech for Arduino UNO Q with EdgeTTS and offline espeak playback through the board speaker.
 author: SunFounder

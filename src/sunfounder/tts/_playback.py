@@ -2,14 +2,30 @@
 
 from __future__ import annotations
 
+import re
+import subprocess
+import sys
 import threading
 import wave
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from arduino.app_peripherals.speaker import Speaker
 
 BUFFER_FRAMES = 1024
+
+# UNO Q LineOut route from the Media Carrier setup. The fresh image leaves
+# LO_RDAC and the MultiMedia2 DMA mixer off, so Speaker accepts writes but
+# nothing is audible. Snapshot every control before changing it and restore
+# that exact state when playback ends.
+_PLAYBACK_MIXER_ENABLE = (
+    ("RX_CODEC_DMA_RX_0 Audio Mixer MultiMedia2", "1"),
+    ("RX_MACRO RX0 MUX", "1"),
+    ("RX INT0_1 MIX1 INP0", "RX0"),
+    ("RX INT0 DEM MUX", "CLSH_DSM_OUT"),
+    ("LO_RDAC Switch", "1"),
+)
 
 
 class PlaybackError(RuntimeError):
@@ -31,6 +47,16 @@ def _read_wav(file_path: str) -> tuple[np.ndarray, int, int]:
     return samples, int(rate), int(channels)
 
 
+def _find_playback_card() -> int | None:
+    """Find the UNO Q codec card index by name; return None if absent."""
+    try:
+        cards = Path("/proc/asound/cards").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    match = re.search(r"^\s*(\d+)\s+\[ArduinoImolaHPH\]", cards, re.MULTILINE)
+    return int(match.group(1)) if match else None
+
+
 class AudioPlayback:
     """Background WAV playback with pause/resume/stop and software gain."""
 
@@ -43,10 +69,68 @@ class AudioPlayback:
         self._generation = 0
         self._thread: threading.Thread | None = None
         self._error: BaseException | None = None
+        self._mixer_lock = threading.RLock()
+        self._mixer_card = 0
+        self._mixer_snapshot: list[tuple[str, str]] | None = None
 
     def set_volume(self, percent: int) -> None:
         """Set speaker software volume in percent (0..100)."""
         self._volume_percent = max(0, min(100, int(percent)))
+
+    def _amixer_get(self, name: str) -> str:
+        try:
+            result = subprocess.run(
+                ["amixer", f"-c{self._mixer_card}", "cget", f"iface=MIXER,name={name}"],
+                capture_output=True, text=True, timeout=5, check=False,
+            )
+        except Exception as exc:
+            raise PlaybackError(f"Could not read the speaker mixer ({name}): {exc}") from exc
+        detail = (result.stderr or result.stdout).strip()
+        if result.returncode != 0:
+            raise PlaybackError(f"Could not read the speaker mixer ({name}): {detail or 'amixer failed'}")
+        for line in result.stdout.splitlines():
+            if ": values=" in line:
+                value = line.split(": values=", 1)[1].strip()
+                if value:
+                    return value
+        raise PlaybackError(f"Could not parse the speaker mixer value for {name}: {detail or 'no values line'}")
+
+    def _amixer_set(self, name: str, value: str) -> bool:
+        try:
+            result = subprocess.run(
+                ["amixer", f"-c{self._mixer_card}", "cset", f"iface=MIXER,name={name}", value],
+                capture_output=True, text=True, timeout=5, check=False,
+            )
+        except Exception as exc:
+            print(f"[TTS] amixer {name} {value} failed: {exc}", file=sys.stderr, flush=True)
+            return False
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout).strip()
+            print(f"[TTS] amixer {name} {value} failed: {detail or 'amixer failed'}", file=sys.stderr, flush=True)
+            return False
+        return True
+
+    def _restore_playback_mixer(self) -> None:
+        with self._mixer_lock:
+            snapshot = self._mixer_snapshot
+            self._mixer_snapshot = None
+            if snapshot is None:
+                return
+            for name, value in reversed(snapshot):
+                self._amixer_set(name, value)
+
+    def _enable_playback_mixer(self) -> None:
+        card = _find_playback_card()
+        if card is None:
+            return
+        with self._mixer_lock:
+            self._mixer_card = card
+            snapshot = [(name, self._amixer_get(name)) for name, _ in _PLAYBACK_MIXER_ENABLE]
+            self._mixer_snapshot = snapshot
+            for name, value in _PLAYBACK_MIXER_ENABLE:
+                if not self._amixer_set(name, value):
+                    self._restore_playback_mixer()
+                    raise PlaybackError(f"Could not enable the speaker route ({name}={value})")
 
     def _wait_generation(self, generation: int) -> None:
         with self._condition:
@@ -65,20 +149,25 @@ class AudioPlayback:
         self.stop()
         if not (gain >= 0.0):
             raise ValueError("gain must be a non-negative number")
-        with self._condition:
-            self._generation += 1
-            generation = self._generation
-            self._error = None
-            self._paused = False
-            self._state = "playing"
-            thread = threading.Thread(
-                target=self._worker,
-                args=(generation, samples, rate, channels, float(gain)),
-                name="sunfounder-tts-playback",
-                daemon=True,
-            )
-            self._thread = thread
-            thread.start()
+        self._enable_playback_mixer()
+        try:
+            with self._condition:
+                self._generation += 1
+                generation = self._generation
+                self._error = None
+                self._paused = False
+                self._state = "playing"
+                thread = threading.Thread(
+                    target=self._worker,
+                    args=(generation, samples, rate, channels, float(gain)),
+                    name="sunfounder-tts-playback",
+                    daemon=True,
+                )
+                self._thread = thread
+                thread.start()
+        except BaseException:
+            self._restore_playback_mixer()
+            raise
         if wait:
             self._wait_generation(generation)
         return {"status": "playing"}
@@ -112,6 +201,7 @@ class AudioPlayback:
         except BaseException as exc:  # surface device errors from a blocking say()
             error = exc
         finally:
+            self._restore_playback_mixer()
             with self._condition:
                 if generation == self._generation:
                     self._error = error

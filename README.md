@@ -4,7 +4,7 @@ Arduino App Lab Brick that speaks text through an UNO Q speaker. Synthesis runs 
 
 The published Brick id is `sunfounder:tts` and the import path is `from sunfounder.tts import EdgeTTS`.
 
-> **Status:** 0.1.0 development build. EdgeTTS path is implemented; a physical speaker verification is still required before Registry submission.
+> **Status:** 0.1.1 release candidate. EdgeTTS and App-side Speaker playback were verified audibly on a UNO Q.
 
 ## Repository layout
 
@@ -22,7 +22,7 @@ The published Brick id is `sunfounder:tts` and the import path is `from sunfound
 ```yaml
 bricks:
   - sunfounder:tts:
-      version: 0.1.0
+      version: 0.1.1
       variables:
         TTS_VOICE: en-US-JennyNeural
         TTS_SPEAKER: auto
@@ -43,9 +43,9 @@ EdgeTTS uses Microsoft's online speech service and therefore needs Internet acce
 ## Image and release
 
 1. Push the tag-matching version in `src/sunfounder/tts/brick_config.yaml` to GitHub.
-2. Run **Build TTS brick image** with input `version=0.1.0`, wait for build + smoke test and copy its `@sha256:` digest.
+2. Run **Build TTS brick image** with input `version=0.1.1`, wait for build + smoke test and copy its `@sha256:` digest.
 3. Pin that digest in `src/sunfounder/tts/brick_compose.yaml` in a separate commit.
-4. Build and test the zip locally, then publish a GitHub Release whose tag exactly equals `0.1.0`. The release workflow packages the registry zip and posts a submission link.
+4. Build and test the zip locally, then publish a GitHub Release whose tag exactly equals `0.1.1`. The release workflow packages the registry zip and posts a submission link.
 
 ## License
 

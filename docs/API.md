@@ -31,7 +31,7 @@ Creates the App-side TTS client. No connection is opened until the first synthes
 
 ## Audio path
 
-The App calls the synthesis sidecar through the Arduino Bridge (`__init__` + `synthesize` only). The sidecar runs EdgeTTS, converts the resulting MP3 to 16-bit mono PCM WAV with `sox`, and returns a path in the shared `/app/audio_output` folder. The App reads that WAV and writes PCM chunks to `arduino.app_peripherals.speaker.Speaker` in the App container. The sidecar mounts no audio devices.
+The App calls the synthesis sidecar through the Arduino Bridge (`__init__` + `synthesize` only). The sidecar runs EdgeTTS, converts the resulting MP3 to 16-bit mono PCM WAV with `sox`, and returns a path in the shared `/app/audio_output` folder. The App reads that WAV and writes PCM chunks to `arduino.app_peripherals.speaker.Speaker` in the App container. On UNO Q the image leaves the LineOut playback route off (LO_RDAC and the MultiMedia2 DMA mixer), so the playback controller snapshots and enables those controls before playback and restores the same values afterwards. The sidecar mounts no audio devices.
 
 ## Errors
 

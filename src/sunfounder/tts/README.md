@@ -43,7 +43,7 @@ Declare it in `app.yaml`:
 ```yaml
 bricks:
   - sunfounder:tts:
-      version: 0.1.0
+      version: 0.1.1
       variables:
         TTS_VOICE: en-US-AriaNeural
         TTS_SPEAKER: auto
@@ -59,6 +59,7 @@ Explicit constructor arguments (`EdgeTTS(voice=..., speaker=...)`) override the 
 ## Architecture
 
 - The **App container** owns all hardware audio access via `arduino.app_peripherals.speaker.Speaker`. It reads a PCM WAV, scales samples by software `gain`, applies `volume`, and writes chunks to the speaker.
+- The UNO Q image has the codec card but ships with the LineOut route off (`LO_RDAC Switch` and `RX_CODEC_DMA_RX_0 Audio Mixer MultiMedia2`). Before playback the Brick snapshots and enables the five LineOut mixer controls; after playback (also on failure or stop) it writes the exact saved values back. The Media Carrier speaker is then audible without any manual amixer step.
 - The **sidecar container** only synthesizes: EdgeTTS returns MP3 from Microsoft's service; `sox` converts it to 16 kHz/24 kHz 16-bit mono WAV in the shared `/app/audio_output` folder. It receives only `${APP_HOME}/audio_output` and the Arduino router socket — no `/dev/snd` and no PulseAudio socket.
 - `say()` is synchronous (returns after playback). `play_audio()` starts a background worker and returns immediately; pause/resume wait between chunks.
 - `pause_audio()` stops after the current ~64 ms chunk; `stop_audio()` invalidates the worker and closes the Speaker.
@@ -71,7 +72,7 @@ Explicit constructor arguments (`EdgeTTS(voice=..., speaker=...)`) override the 
 - `ValueError` for invalid `gain`/`voice`/`volume` arguments.
 - `say()` cleans up the temporary WAV even when playback fails.
 
-## Limitations (0.1.0)
+## Limitations (0.1.1)
 
 - Only EdgeTTS is exposed from the App class in this initial version. The sidecar already has an espeak backend stub for a later release.
 - EdgeTTS needs network; there is no automatic fallback to espeak yet.

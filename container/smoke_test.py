@@ -4,7 +4,7 @@ def main():
     from sunfounder.tts import EdgeTTS, __version__
     import edge_tts
     import shutil
-    assert __version__ == "0.1.0", __version__
+    assert __version__ == "0.1.1", __version__
     assert EdgeTTS is not None and edge_tts.Communicate is not None
     assert shutil.which("sox") and shutil.which("espeak")
     print("TTS brick image smoke test OK")
