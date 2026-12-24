@@ -1,10 +1,17 @@
 # SunFounder TTS API
 
-`from sunfounder.tts import EdgeTTS` (or `TTS`, an alias of `EdgeTTS`).
+`from sunfounder.tts import EdgeTTS, Espeak`
+
+`TTS` is an alias of `EdgeTTS`. Both engines share the same App-side playback, volume and gain methods, but only `EdgeTTS` uses the network.
+
+## Network requirements
+
+- **EdgeTTS is an online Microsoft service.** It **requires Internet access** and sends the supplied text to Microsoft for speech synthesis. It is not a local TTS engine. No API key is needed.
+- **Espeak is local and offline.** It uses the `espeak` binary installed in the sidecar image and does not send text over the network.
 
 ## `EdgeTTS(voice=None, gain=1.0, speaker=None)`
 
-Creates the App-side TTS client. No connection is opened until the first synthesis or `say()` call. `voice=None` reads `TTS_VOICE`; `speaker=None` reads `TTS_SPEAKER` (`auto` means automatic speaker selection).
+Creates the online EdgeTTS client. No connection is opened until the first synthesis or `say()` call. `voice=None` reads `TTS_VOICE` (default `en-US-AriaNeural`); `speaker=None` reads `TTS_SPEAKER` (`auto` means automatic speaker selection).
 
 ### Methods
 
@@ -22,20 +29,59 @@ Creates the App-side TTS client. No connection is opened until the first synthes
 | `get_volume()` | Return the last native 0..124 value set by this object. |
 | `EdgeTTS.available_voices()` | Dict of common Edge voice ids plus descriptions. |
 
+## `Espeak(voice=None, speed=175, pitch=50, amp=100, gap=5, gain=1.0, speaker=None, lang=None)`
+
+Creates the offline Espeak client. It uses the same `say`, `tts`, `play_audio`, pause/resume/stop, `set_gain`, `set_volume` and `get_volume` methods as `EdgeTTS`. No Internet connection is used.
+
+| Parameter | Default | Range / meaning |
+| --- | --- | --- |
+| `voice` or `lang` | `en` | eSpeak language/voice code, for example `en`, `en-us`, `en-gb`, `zh`, `fr`, `de`. `lang` is an alias kept for the old API. |
+| `speed` | `175` | Speaking speed, integer 80..260 words per minute. |
+| `pitch` | `50` | Voice pitch, integer 0..99. |
+| `amp` | `100` | eSpeak amplitude, integer 0..200. |
+| `gap` | `5` | eSpeak word gap, integer 0..200. |
+| `gain` | `1.0` | Software sample gain for playback. |
+| `speaker` | from `TTS_SPEAKER` | Arduino `Speaker` selector; `auto` uses automatic selection. |
+
+Use `Espeak(...)` instead of `EdgeTTS(...)` to synthesize offline. Example:
+
+```python
+from sunfounder.tts import Espeak
+
+tts = Espeak(lang="zh", speed=150)
+tts.set_pitch(50)
+tts.set_amp(100)
+tts.set_gap(5)
+tts.say("你好，我是离线语音合成。")
+```
+
+| Method | Result |
+| --- | --- |
+| `set_voice(voice)` | Set the eSpeak language/voice code. |
+| `set_speed(speed)` | Set speed, integer 80..260. |
+| `set_pitch(pitch)` | Set pitch, integer 0..99. |
+| `set_amp(amp)` | Set amplitude, integer 0..200. |
+| `set_gap(gap)` | Set word gap, integer 0..200. |
+| `Espeak.available_voices()` | Dict of common eSpeak language codes and descriptions. |
+
+Out-of-range or non-integer control values raise `ValueError`.
+
 ## Brick variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `TTS_VOICE` | `en-US-AriaNeural` | EdgeTTS voice short name. |
+| `TTS_VOICE` | `en-US-AriaNeural` | EdgeTTS voice short name (used by `EdgeTTS` only). |
 | `TTS_SPEAKER` | `auto` | Speaker selector passed to Arduino's `Speaker`: auto, index, `usb:1`, `jack:1`, or explicit ALSA device. |
 
 ## Audio path
 
-The App calls the synthesis sidecar through the Arduino Bridge (`__init__` + `synthesize` only). The sidecar runs EdgeTTS, converts the resulting MP3 to 16-bit mono PCM WAV with `sox`, and returns a path in the shared `/app/audio_output` folder. The App reads that WAV and writes PCM chunks to `arduino.app_peripherals.speaker.Speaker` in the App container. On UNO Q the image leaves the LineOut playback route off (LO_RDAC and the MultiMedia2 DMA mixer), so the playback controller snapshots and enables those controls before playback and restores the same values afterwards. The sidecar mounts no audio devices.
+The App calls the synthesis sidecar through the Arduino Bridge (`__init__` + `synthesize` only). `EdgeTTS` requests MP3 from Microsoft's online service and the sidecar converts it with `sox` to 16-bit mono PCM WAV. `Espeak` runs the local `espeak` binary in the sidecar, which writes the WAV directly. Both return a path in the shared `/app/audio_output` folder. The App reads that WAV and writes PCM chunks to `arduino.app_peripherals.speaker.Speaker` in the App container.
+
+On UNO Q the image leaves the LineOut playback route off (LO_RDAC and the MultiMedia2 DMA mixer), so the playback controller snapshots and enables those five mixer controls before playback and restores the exact saved values afterwards. The sidecar mounts no audio devices.
 
 ## Errors
 
-- `TTSError` (RuntimeError): sidecar did not become ready after about 30s, synthesis failed, or the sidecar reported no output file.
+- `TTSError` (RuntimeError): sidecar did not become ready after about 30s, online EdgeTTS or local Espeak synthesis failed, or the sidecar reported no output file.
 - `PlaybackError` (RuntimeError): WAV is not 16-bit PCM, is empty, or the Speaker failed.
 - `FileNotFoundError`: `play_audio()` path does not exist.
-- `ValueError`: invalid gain/voice/volume.
+- `ValueError`: invalid gain, voice, volume or Espeak control value.

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (C) SunFounder
 # SPDX-License-Identifier: MIT
 
-"""Local TTS basic example: synthesize and play a short greeting."""
+"""Online EdgeTTS example: synthesize and play a greeting (requires Internet access)."""
 
 import os
 import time

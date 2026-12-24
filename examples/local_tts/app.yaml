@@ -1,8 +1,8 @@
 name: Local TTS
-description: Says a welcome message through the UNO Q speaker using EdgeTTS
+description: Says a welcome message through the UNO Q speaker using online EdgeTTS (requires Internet access)
 python:
   entry: python/main.py
 bricks:
   - sunfounder:tts:
-      version: 0.1.1
+      version: 0.1.2
 icon: 🔊

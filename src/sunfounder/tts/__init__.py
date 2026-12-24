@@ -1,4 +1,4 @@
-"""SunFounder TTS brick: EdgeTTS synthesis in a sidecar + App-side Speaker playback."""
+"""SunFounder TTS Brick: online EdgeTTS or offline Espeak synthesis + App-side Speaker playback."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from arduino.app_utils import Bridge
 from ._playback import AudioPlayback, PlaybackError
 from ._version import __version__
 
-__all__ = ["TTS", "EdgeTTS", "TTSError", "PlaybackError", "__version__"]
+__all__ = ["TTS", "EdgeTTS", "Espeak", "TTSError", "PlaybackError", "__version__"]
 
 _SERVICE = "tts"
 _DEFAULT_VOICE = "en-US-AriaNeural"
@@ -241,6 +241,97 @@ class EdgeTTS:
     def available_voices() -> dict:
         """Return the common Edge TTS voices supported by this Brick."""
         return dict(VOICES)
+
+
+
+# Common eSpeak language/voice codes. The installed espeak binary also accepts
+# any other code returned by `espeak --voices` inside the sidecar.
+ESPEAK_VOICES = {
+    "en": "English", "en-us": "English (US)", "en-gb": "English (UK)",
+    "zh": "Mandarin Chinese", "zh-yue": "Cantonese", "fr": "French",
+    "de": "German", "es": "Spanish", "it": "Italian", "pt": "Portuguese",
+    "pt-br": "Portuguese (Brazil)", "ru": "Russian", "ja": "Japanese",
+    "ko": "Korean", "ar": "Arabic", "hi": "Hindi", "nl": "Dutch",
+    "pl": "Polish", "tr": "Turkish", "sv": "Swedish",
+}
+
+
+def _espeak_int(name: str, value: int, low: int, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise ValueError(f"{name} should be an integer from {low} to {high}, not {value!r}")
+    return value
+
+
+class Espeak(EdgeTTS):
+    """Offline local eSpeak synthesis with the same Speaker playback methods as EdgeTTS.
+
+    Unlike EdgeTTS, this engine calls the local ``espeak`` binary in the sidecar
+    and sends no text to any network service. ``voice`` is an eSpeak language code
+    such as ``en``, ``en-us`` or ``zh``; ``lang=`` is accepted as a legacy alias.
+    """
+
+    def __init__(self, voice: str | None = None, speed: int = 175, pitch: int = 50,
+                 amp: int = 100, gap: int = 5, gain: float = 1.0, speaker: Any = None,
+                 lang: str | None = None) -> None:
+        if lang is not None:
+            voice = lang
+        if voice is None:
+            voice = "en"
+        if not isinstance(voice, str) or not voice.strip():
+            raise ValueError("voice must be a non-empty eSpeak language code, e.g. en or zh")
+        super().__init__(voice=voice.strip(), gain=gain, speaker=speaker)
+        self._speed = _espeak_int("speed", speed, 80, 260)
+        self._pitch = _espeak_int("pitch", pitch, 0, 99)
+        self._amp = _espeak_int("amp", amp, 0, 200)
+        self._gap = _espeak_int("gap", gap, 0, 200)
+
+    def _synthesize(self, text: str) -> str:
+        self._ensure_backend()
+        try:
+            response = _rpc("synthesize", kwargs={
+                "engine": "espeak",
+                "text": text,
+                "voice": self._voice,
+                "speed": self._speed,
+                "pitch": self._pitch,
+                "amp": self._amp,
+                "gap": self._gap,
+            })
+        except Exception as exc:
+            raise TTSError(f"TTS sidecar request failed: {exc}") from exc
+        if not isinstance(response, dict) or response.get("status") != "ok":
+            detail = response.get("error") if isinstance(response, dict) else response
+            raise TTSError(str(detail or "TTS sidecar returned no audio"))
+        file_path = str(response.get("path", ""))
+        if not file_path or not os.path.exists(file_path):
+            raise TTSError(f"TTS sidecar reported a missing audio file: {file_path!r}")
+        return file_path
+
+    def set_voice(self, voice: str) -> None:
+        if not isinstance(voice, str) or not voice.strip():
+            raise ValueError("voice must be a non-empty eSpeak language code, e.g. en or zh")
+        self._voice = voice.strip()
+
+    def set_speed(self, speed: int) -> None:
+        """Set eSpeak speaking speed (80..260 words per minute)."""
+        self._speed = _espeak_int("speed", speed, 80, 260)
+
+    def set_pitch(self, pitch: int) -> None:
+        """Set eSpeak pitch (0..99)."""
+        self._pitch = _espeak_int("pitch", pitch, 0, 99)
+
+    def set_amp(self, amp: int) -> None:
+        """Set eSpeak amplitude (0..200)."""
+        self._amp = _espeak_int("amp", amp, 0, 200)
+
+    def set_gap(self, gap: int) -> None:
+        """Set the eSpeak word gap (0..200)."""
+        self._gap = _espeak_int("gap", gap, 0, 200)
+
+    @staticmethod
+    def available_voices() -> dict:
+        """Return common eSpeak language codes supported by the local engine."""
+        return dict(ESPEAK_VOICES)
 
 
 # The old course API calls the default Edge engine `EdgeTTS` or `TTS`.

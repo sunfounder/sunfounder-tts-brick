@@ -59,12 +59,12 @@ def synthesize_edge(text: str, voice: str) -> Path:
     return output
 
 
-def synthesize_espeak(text: str, voice: str = "en", speed: int = 175, pitch: int = 50, amp: int = 100) -> Path:
-    """Generate a WAV with the local espeak synthesizer (no network)."""
+def synthesize_espeak(text: str, voice: str = "en", speed: int = 175, pitch: int = 50, amp: int = 100, gap: int = 5) -> Path:
+    """Generate a WAV locally with the espeak synthesizer. No network is used."""
     if not isinstance(text, str) or not text.strip():
         raise SynthesisError("text must not be empty")
     output = _new_output_path()
-    command = ["espeak", "-v", str(voice), f"-s{int(speed)}", f"-p{int(pitch)}", f"-a{int(amp)}", "-w", str(output), "--", text]
+    command = ["espeak", "-v", str(voice), f"-s{int(speed)}", f"-p{int(pitch)}", f"-a{int(amp)}", f"-g{int(gap)}", "-w", str(output), "--", text]
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
     except Exception as exc:

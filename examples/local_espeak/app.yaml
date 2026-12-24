@@ -1,0 +1,8 @@
+name: Offline Espeak TTS
+description: Speaks a welcome message locally through the UNO Q speaker with Espeak (no Internet connection required)
+python:
+  entry: python/main.py
+bricks:
+  - sunfounder:tts:
+      version: 0.1.2
+icon: 🔊

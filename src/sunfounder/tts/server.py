@@ -35,6 +35,7 @@ def handle(params):
                 speed=kwargs.get("speed", 175),
                 pitch=kwargs.get("pitch", 50),
                 amp=kwargs.get("amp", 100),
+                gap=kwargs.get("gap", 5),
             )
         else:
             return {"status": "error", "error": f"unsupported TTS engine: {engine}"}

@@ -52,7 +52,7 @@ sys.modules["arduino.app_peripherals"] = peripherals
 sys.modules["arduino.app_peripherals.speaker"] = speaker_mod
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from sunfounder.tts import EdgeTTS, TTSError, PlaybackError  # noqa: E402
+from sunfounder.tts import EdgeTTS, Espeak, TTSError, PlaybackError  # noqa: E402
 from sunfounder.tts._playback import AudioPlayback  # noqa: E402
 
 
@@ -201,6 +201,60 @@ class TtsUnitTests(unittest.TestCase):
             self.assertEqual(state, initial)
         finally:
             os.remove(path)
+
+
+    def test_espeak_offline_engine_sends_tuning_and_plays(self):
+        path = make_wav(np.arange(32, dtype=np.int16))
+        captured = {}
+        def script(service, payload, timeout):
+            if payload["_m"] == "__init__":
+                return {"status": "ok"}
+            captured.update(payload["kwargs"])
+            return {"status": "ok", "path": path, "format": "wav"}
+        FakeBridge.script = script
+        tts = Espeak(lang="zh", speed=160, pitch=44, amp=90, gap=3)
+        tts.set_speed(150)
+        tts.set_pitch(40)
+        tts.set_amp(80)
+        tts.set_gap(7)
+        tts.say("离线测试")
+        self.assertEqual(captured, {"engine": "espeak", "text": "离线测试", "voice": "zh",
+                                    "speed": 150, "pitch": 40, "amp": 80, "gap": 7})
+        self.assertEqual(FakeSpeaker.instances[-1].chunks[0].size, 32)
+        self.assertFalse(os.path.exists(path))
+
+    def test_espeak_controls_validate_ranges(self):
+        tts = Espeak()
+        for method, value in [("set_speed", 79), ("set_speed", 261), ("set_pitch", -1),
+                               ("set_amp", 201), ("set_gap", 201)]:
+            with self.assertRaises(ValueError):
+                getattr(tts, method)(value)
+        for kwargs in ({"speed": 79}, {"pitch": 100}, {"amp": -1}, {"gap": 201}, {"voice": ""}):
+            with self.assertRaises(ValueError):
+                Espeak(**kwargs)
+        tts.set_voice("en-us")
+        self.assertIn("en", Espeak.available_voices())
+
+
+
+    def test_espeak_sidecar_command_includes_gap_and_returns_wav(self):
+        from sunfounder.tts import _engine
+        with tempfile.TemporaryDirectory() as tmp:
+            cmd_seen = {}
+            def fake_run(cmd, **kwargs):
+                cmd_seen["cmd"] = cmd
+                Path(cmd[cmd.index("-w") + 1]).write_bytes(b"RIFF-sample")
+                return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+            with patch.object(_engine, "OUTPUT_DIR", Path(tmp)), patch.object(_engine.subprocess, "run", fake_run):
+                path = _engine.synthesize_espeak("hello", voice="en-us", speed=160, pitch=44, amp=90, gap=7)
+            self.assertTrue(path.exists())
+            cmd = cmd_seen["cmd"]
+            self.assertEqual(cmd[0], "espeak")
+            self.assertEqual(cmd[1:3], ["-v", "en-us"])
+            for item in ("-s160", "-p44", "-a90", "-g7"):
+                self.assertIn(item, cmd)
+            self.assertEqual(cmd[-1], "hello")
+
 
 
 if __name__ == "__main__":
