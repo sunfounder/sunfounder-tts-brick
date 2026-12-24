@@ -59,7 +59,7 @@ Declare it in `app.yaml`:
 ```yaml
 bricks:
   - sunfounder:tts:
-      version: 0.1.2
+      version: 0.2.0
       variables:
         TTS_VOICE: en-US-AriaNeural
         TTS_SPEAKER: auto

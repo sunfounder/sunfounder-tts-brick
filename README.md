@@ -9,7 +9,7 @@ Playback happens in the App container with Arduino's `Speaker` peripheral. The s
 
 The Brick id is `sunfounder:tts`; import with `from sunfounder.tts import EdgeTTS, Espeak` (or use `TTS` as an alias of `EdgeTTS`).
 
-> **Status:** 0.1.2 release candidate. Adds the public offline `Espeak` API, restores automatic EdgeTTS→Espeak fallback in `say()`, and clarifies the network behavior.
+> **Status:** 0.2.0 release candidate. Adds the public offline `Espeak` API, restores automatic EdgeTTS→Espeak fallback in `say()`, and clarifies the network behavior.
 
 ## Repository layout
 
@@ -28,7 +28,7 @@ The Brick id is `sunfounder:tts`; import with `from sunfounder.tts import EdgeTT
 ```yaml
 bricks:
   - sunfounder:tts:
-      version: 0.1.2
+      version: 0.2.0
       variables:
         TTS_VOICE: en-US-JennyNeural   # used by EdgeTTS only
         TTS_SPEAKER: auto
@@ -59,9 +59,9 @@ tts.say("Hello! This voice is generated locally.")
 ## Image and release
 
 1. Push the tag-matching version in `src/sunfounder/tts/brick_config.yaml` to GitHub.
-2. Run **Build TTS brick image** with input `version=0.1.2`, wait for build + smoke test and copy its `@sha256:` digest.
+2. Run **Build TTS brick image** with input `version=0.2.0`, wait for build + smoke test and copy its `@sha256:` digest.
 3. Pin that digest in `src/sunfounder/tts/brick_compose.yaml` in a separate commit.
-4. Build and test the zip locally, then publish a GitHub Release whose tag exactly equals `0.1.2`. The release workflow packages the registry zip and posts a submission link.
+4. Build and test the zip locally, then publish a GitHub Release whose tag exactly equals `0.2.0`. The release workflow packages the registry zip and posts a submission link.
 
 ## License
 

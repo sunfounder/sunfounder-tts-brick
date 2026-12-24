@@ -1,5 +1,5 @@
 id: sunfounder:tts
-version: 0.1.2
+version: 0.2.0
 name: SunFounder TTS
 description: Text-to-speech for Arduino UNO Q through the board speaker. EdgeTTS uses Microsoft's online speech service (requires Internet access; text is sent to Microsoft) and automatically falls back to local offline Espeak if it fails. Espeak can also be selected directly.
 author: SunFounder
