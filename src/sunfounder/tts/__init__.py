@@ -133,6 +133,7 @@ class EdgeTTS:
         # Preserve the legacy 0..124 native volume scale of the old Brick.
         self._volume = 124
         self._playback.set_volume(100)
+        self._fallback_enabled = True
 
     # -- sidecar ----------------------------------------------------------
 
@@ -190,17 +191,34 @@ class EdgeTTS:
                 pass
 
     def say(self, text: str, gain: float | None = None) -> None:
-        """Synthesize and play text synchronously through the speaker."""
+        """Synthesize and play text synchronously through the speaker.
+
+        EdgeTTS tries Microsoft's online service first. If synthesis or
+        playback raises, it logs a warning and falls back to the local Espeak
+        engine (the original SunFounder TTS behavior). ``tts()`` stays an
+        explicit EdgeTTS-only file-synthesis call.
+        """
         if gain is not None:
             self._gain = float(gain)
-        source = self._synthesize(text)
         try:
-            self._playback.play_file(source, gain=self._gain, wait=True)
-        finally:
+            source = self._synthesize(text)
             try:
-                os.remove(source)
-            except OSError:
-                pass
+                self._playback.play_file(source, gain=self._gain, wait=True)
+            finally:
+                try:
+                    os.remove(source)
+                except OSError:
+                    pass
+        except Exception as exc:
+            if not self._fallback_enabled:
+                raise
+            print(f"[TTS] EdgeTTS failed ({exc}); falling back to local Espeak.", flush=True)
+            try:
+                fallback = Espeak(gain=self._gain, speaker=self._speaker)
+                fallback.set_volume(self._volume)
+                fallback.say(text)
+            except Exception as fallback_exc:
+                raise TTSError(f"EdgeTTS failed ({exc}); Espeak fallback also failed: {fallback_exc}") from fallback_exc
 
     def play_audio(self, file_path: str) -> dict:
         """Play an uncompressed 16-bit PCM WAV file asynchronously."""
@@ -284,6 +302,7 @@ class Espeak(EdgeTTS):
         self._pitch = _espeak_int("pitch", pitch, 0, 99)
         self._amp = _espeak_int("amp", amp, 0, 200)
         self._gap = _espeak_int("gap", gap, 0, 200)
+        self._fallback_enabled = False
 
     def _synthesize(self, text: str) -> str:
         self._ensure_backend()

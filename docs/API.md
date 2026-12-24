@@ -9,16 +9,18 @@
 - **EdgeTTS is an online Microsoft service.** It **requires Internet access** and sends the supplied text to Microsoft for speech synthesis. It is not a local TTS engine. No API key is needed.
 - **Espeak is local and offline.** It uses the `espeak` binary installed in the sidecar image and does not send text over the network.
 
+**Automatic fallback:** `EdgeTTS.say()` tries EdgeTTS first. If synthesis or playback raises, it logs a warning and retries the text with local Espeak (software gain and volume are carried over); if that also fails, `TTSError` includes both errors. `EdgeTTS.tts(text, file_path)` does not fall back. Instantiate `Espeak` directly to guarantee that no network attempt is made.
+
 ## `EdgeTTS(voice=None, gain=1.0, speaker=None)`
 
-Creates the online EdgeTTS client. No connection is opened until the first synthesis or `say()` call. `voice=None` reads `TTS_VOICE` (default `en-US-AriaNeural`); `speaker=None` reads `TTS_SPEAKER` (`auto` means automatic speaker selection).
+Creates the online EdgeTTS client with offline Espeak fallback in `say()`. No connection is opened until the first synthesis or `say()` call. `voice=None` reads `TTS_VOICE` (default `en-US-AriaNeural`); `speaker=None` reads `TTS_SPEAKER` (`auto` means automatic speaker selection).
 
 ### Methods
 
 | Method | Result |
 | --- | --- |
-| `say(text, gain=None)` | Synthesize and play synchronously in the current thread. Updates `gain` when provided. Returns `None`; errors raise `TTSError`/`PlaybackError`. |
-| `tts(text, file_path)` | Synthesize to a WAV file at `file_path` without playing. |
+| `say(text, gain=None)` | Synthesize and play synchronously in the current thread. Uses online EdgeTTS first; on a synthesis or playback failure it logs a warning and automatically falls back to local Espeak. Updates `gain` when provided. Returns `None`; if both engines fail it raises `TTSError` with both errors. |
+| `tts(text, file_path)` | Synthesize with EdgeTTS to a WAV file at `file_path` without playing (no Espeak fallback). |
 | `play_audio(file_path)` | Start asynchronous playback of a 16-bit PCM WAV; returns `{"status": "playing"}`. Only one playback at a time; a new call stops the old one. |
 | `pause_audio()` / `resume_audio()` | Pause or resume the current background playback; returns `{"status": ...}`. |
 | `stop_audio()` | Stop playback and release the Speaker; returns `{"status": "ready"}`. |
@@ -75,7 +77,7 @@ Out-of-range or non-integer control values raise `ValueError`.
 
 ## Audio path
 
-The App calls the synthesis sidecar through the Arduino Bridge (`__init__` + `synthesize` only). `EdgeTTS` requests MP3 from Microsoft's online service and the sidecar converts it with `sox` to 16-bit mono PCM WAV. `Espeak` runs the local `espeak` binary in the sidecar, which writes the WAV directly. Both return a path in the shared `/app/audio_output` folder. The App reads that WAV and writes PCM chunks to `arduino.app_peripherals.speaker.Speaker` in the App container.
+The App calls the synthesis sidecar through the Arduino Bridge (`__init__` + `synthesize` only). `EdgeTTS` requests MP3 from Microsoft's online service and the sidecar converts it with `sox` to 16-bit mono PCM WAV. If that EdgeTTS request or playback fails inside `EdgeTTS.say()`, the App makes a second synthesis request with the local `espeak` engine. `Espeak` runs the local `espeak` binary in the sidecar, which writes the WAV directly. Both return a path in the shared `/app/audio_output` folder. The App reads that WAV and writes PCM chunks to `arduino.app_peripherals.speaker.Speaker` in the App container.
 
 On UNO Q the image leaves the LineOut playback route off (LO_RDAC and the MultiMedia2 DMA mixer), so the playback controller snapshots and enables those five mixer controls before playback and restores the exact saved values afterwards. The sidecar mounts no audio devices.
 

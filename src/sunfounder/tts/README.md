@@ -4,12 +4,12 @@ Text-to-speech Brick for Arduino UNO Q. The App talks to a small synthesis sidec
 
 ## Engines and network requirements
 
-- **`EdgeTTS` is online only.** It calls the Microsoft Edge speech service and **requires Internet access**. The text is sent to Microsoft for synthesis; this is not on-device TTS. No API key is needed.
+- **`EdgeTTS` tries the online Microsoft Edge speech service first and automatically falls back to local Espeak in `say()` if Edge synthesis or playback fails.** Online synthesis **requires Internet access**; the text is sent to Microsoft for synthesis. It is not on-device TTS. No API key is needed.
 - **`Espeak` is local and offline.** It runs the `espeak` binary from the pinned sidecar image. No text leaves the board and no network is required.
 
 ## Features
 
-- `EdgeTTS` with 70+ common Microsoft Edge voices, plus `Espeak` with local language voices and `speed`, `pitch`, `amp` and `gap` controls.
+- `EdgeTTS` with 70+ common Microsoft Edge voices and automatic Espeak fallback in `say()`, plus explicit `Espeak` with local language voices and `speed`, `pitch`, `amp` and `gap` controls.
 - `say(text)` — synthesize and play synchronously.
 - `play_audio(path)` — asynchronously play a 16-bit PCM WAV; `pause_audio()`, `resume_audio()`, `stop_audio()` and `get_playback_state()`.
 - `set_voice()`, `set_gain()`, `set_volume()` (legacy native 0–124 scale), `get_volume()` and `get_playback_state()`.
@@ -19,12 +19,12 @@ Text-to-speech Brick for Arduino UNO Q. The App talks to a small synthesis sidec
 ## Prerequisites
 
 - Arduino UNO Q with a speaker (USB or UNO Media Carrier), App Lab / `arduino-app-cli` 0.15.0 or newer.
-- Internet access for `EdgeTTS` — Microsoft's online service receives the text. For offline use, choose `Espeak`; it does not need Internet access.
+- Internet access for the EdgeTTS online attempt — Microsoft's online service receives the text. When `say()` fails to synthesize or play through Edge, it logs a warning and falls back to local Espeak, which needs no Internet access.
 - The Brick configuration declares `required_devices: [speaker]`.
 
 ## Code examples
 
-Online EdgeTTS (requires Internet access):
+EdgeTTS with automatic Espeak fallback (online synthesis requires Internet access):
 
 ```python
 from sunfounder.tts import EdgeTTS
@@ -83,14 +83,14 @@ Explicit constructor arguments (`EdgeTTS(voice=..., speaker=...)`, `Espeak(lang=
 
 ## Errors
 
-- `TTSError` (RuntimeError): the sidecar did not become ready, EdgeTTS or Espeak failed, or synthesis produced no file.
+- `TTSError` (RuntimeError): the sidecar did not become ready, EdgeTTS or Espeak failed, or synthesis produced no file. If `EdgeTTS.say()` and its Espeak fallback both fail, the error includes both causes.
 - `PlaybackError` (RuntimeError): a WAV is not 16-bit PCM, is empty, or the Speaker could not open/write.
 - `ValueError` for invalid `gain`/`voice`/`volume`/Espeak control arguments.
 - `say()` cleans up the temporary WAV even when playback fails.
 
 ## Limitations
 
-- EdgeTTS requires Internet and sends text to Microsoft; there is no automatic fallback. Instantiate `Espeak` explicitly for offline synthesis.
+- EdgeTTS uses Microsoft's online service first and sends text to Microsoft when online synthesis is attempted. There is no proactive connectivity pre-check: `say()` tries EdgeTTS and automatically falls back to local Espeak when synthesis or playback fails. `tts(text, file_path)` does not fall back.
 - `play_audio()` supports uncompressed 16-bit PCM WAV. MP3 conversion is not exposed by this version.
 
 ## License

@@ -257,5 +257,41 @@ class TtsUnitTests(unittest.TestCase):
 
 
 
+    def test_edge_say_failure_falls_back_to_local_espeak(self):
+        espeak_path = make_wav(np.arange(24, dtype=np.int16))
+        engines = []
+        def script(service, payload, timeout):
+            if payload["_m"] == "__init__":
+                return {"status": "ok"}
+            kwargs = payload["kwargs"]
+            engines.append(kwargs["engine"])
+            if kwargs["engine"] == "edge":
+                return {"status": "error", "error": "Edge service unreachable (no Internet)"}
+            return {"status": "ok", "path": espeak_path, "format": "wav"}
+        FakeBridge.script = script
+        tts = EdgeTTS()
+        tts.set_volume(62)
+        tts.say("hello offline")
+        self.assertEqual(engines, ["edge", "espeak"])
+        self.assertEqual(len(FakeSpeaker.instances), 1)
+        self.assertEqual(FakeSpeaker.instances[0].volume, 50)
+        self.assertEqual(FakeSpeaker.instances[0].chunks[0].size, 24)
+        self.assertFalse(os.path.exists(espeak_path))
+
+    def test_explicit_espeak_failure_does_not_recurse_or_fall_back(self):
+        engines = []
+        def script(service, payload, timeout):
+            if payload["_m"] == "__init__":
+                return {"status": "ok"}
+            engines.append(payload["kwargs"]["engine"])
+            return {"status": "error", "error": "espeak binary failed"}
+        FakeBridge.script = script
+        with self.assertRaises(TTSError) as caught:
+            Espeak().say("hello")
+        self.assertEqual(engines, ["espeak"])
+        self.assertIn("espeak binary failed", str(caught.exception))
+
+
+
 if __name__ == "__main__":
     unittest.main()

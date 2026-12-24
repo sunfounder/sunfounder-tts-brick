@@ -2,21 +2,21 @@
 
 Arduino App Lab Brick that speaks text through an UNO Q speaker. It provides two explicit synthesis engines:
 
-- **`EdgeTTS` is an online Microsoft Edge speech service.** It **requires Internet access** and sends the supplied text to Microsoft for synthesis; it is not a local TTS engine. No API key is needed.
+- **`EdgeTTS` is an online Microsoft Edge speech service with automatic offline fallback.** Online synthesis **requires Internet access** and sends the supplied text to Microsoft; it is not a local TTS engine. If `say()` cannot synthesize or play through Edge, it logs a warning and retries with local Espeak. No API key is needed.
 - **`Espeak` is local offline speech synthesis.** It uses the `espeak` binary inside the pinned sidecar image; no text leaves the board and no network is required.
 
 Playback happens in the App container with Arduino's `Speaker` peripheral. The sidecar has no audio devices.
 
 The Brick id is `sunfounder:tts`; import with `from sunfounder.tts import EdgeTTS, Espeak` (or use `TTS` as an alias of `EdgeTTS`).
 
-> **Status:** 0.1.2 release candidate. Adds the public offline `Espeak` API and clarifies the online EdgeTTS network behavior.
+> **Status:** 0.1.2 release candidate. Adds the public offline `Espeak` API, restores automatic EdgeTTS→Espeak fallback in `say()`, and clarifies the network behavior.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
 | `src/sunfounder/tts/` | Brick module, App-side `EdgeTTS` / `Espeak`, playback controller, sidecar synthesis server and `brick_config.yaml`. |
-| `examples/local_tts/` | Online EdgeTTS example (requires Internet). |
+| `examples/local_tts/` | EdgeTTS example with automatic offline Espeak fallback. |
 | `examples/local_espeak/` | Offline Espeak example (no Internet required). |
 | `container/` | Dockerfile, pinned requirements and image smoke test. |
 | `docs/API.md` | API reference for both engines. |
@@ -34,7 +34,7 @@ bricks:
         TTS_SPEAKER: auto
 ```
 
-Online EdgeTTS (requires Internet access; text is sent to Microsoft for synthesis):
+EdgeTTS with automatic Espeak fallback (online synthesis requires Internet access; text is sent to Microsoft):
 
 ```python
 from sunfounder.tts import EdgeTTS
