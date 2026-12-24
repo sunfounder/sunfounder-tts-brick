@@ -293,5 +293,14 @@ class TtsUnitTests(unittest.TestCase):
 
 
 
+    def test_find_playback_card_uses_alsaaudio_inside_app_container(self):
+        from sunfounder.tts._playback import _find_playback_card
+        fake_alsa = types.ModuleType("alsaaudio")
+        fake_alsa.cards = lambda: ["USB Audio", "ArduinoImolaHPH"]
+        with patch.dict(sys.modules, {"alsaaudio": fake_alsa}):
+            self.assertEqual(_find_playback_card(), 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()

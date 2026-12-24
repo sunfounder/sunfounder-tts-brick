@@ -48,7 +48,19 @@ def _read_wav(file_path: str) -> tuple[np.ndarray, int, int]:
 
 
 def _find_playback_card() -> int | None:
-    """Find the UNO Q codec card index by name; return None if absent."""
+    """Find the UNO Q codec card index, or None when it is absent.
+
+    The App container does not expose /proc/asound/cards to Docker. libasound
+    (alsaaudio) still enumerates the host ALSA devices, so use it first and
+    keep the proc file only as a fallback outside the container.
+    """
+    try:
+        import alsaaudio
+        for index, name in enumerate(alsaaudio.cards()):
+            if name == "ArduinoImolaHPH":
+                return index
+    except Exception:
+        pass
     try:
         cards = Path("/proc/asound/cards").read_text(encoding="utf-8")
     except OSError:
@@ -122,6 +134,7 @@ class AudioPlayback:
     def _enable_playback_mixer(self) -> None:
         card = _find_playback_card()
         if card is None:
+            print("[TTS] UNO Q playback codec not found; skipping LineOut mixer setup", file=sys.stderr, flush=True)
             return
         with self._mixer_lock:
             self._mixer_card = card
